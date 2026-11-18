@@ -101,9 +101,7 @@ __m128i bilinear_filter32(const(ubyte*) inPixels,
 
     const __m128i f128  = _mm_set1_epi32(0xFu);
     const __m128i mask1 = _mm_set1_epi32(0xFF00FFu);
-    const __m128i mask2 = _mm_set1_epi32(0xFF00u);
     const __m128i fe1   = _mm_set1_epi32(0xFE00FE00u);
-    const __m128i fe2   = _mm_set1_epi32(0x00FE0000u);
 
     const __m128i dy4n = _mm_add_epi32(_mm_slli_epi32(_mm_srai_epi32(dx,4), 2), MM_MULI_I(_mm_srai_epi32(dy,4),pt));
     const __m128i osa  = _mm_add_epi32(pitch_bytes,dy4n);
@@ -128,44 +126,26 @@ __m128i bilinear_filter32(const(ubyte*) inPixels,
         return *fb;
     }
     
+    // Half of a bilinear interpolation, LSB dropped.
+    // R and B are at bits 0 and 16, then G and A are shifted there.
+    __m128i halfLerp(__m128i r00, __m128i r10, __m128i r01, __m128i r11, int shift)
+    {
+        __m128i m(__m128i r) { return _mm_and_si128(_mm_srli_epi32(r, shift), mask1); }
+        __m128i sum = _mm_add_epi32(
+            _mm_add_epi32(MM_MULI_N(m(r00), invxinvy), MM_MULI_N(m(r10), xinvy)),
+            _mm_add_epi32(MM_MULI_N(m(r01), invxy),    MM_MULI_N(m(r11), xy)));
+        return _mm_and_si128(sum, fe1);
+    }
+    __m128i lerp(__m128i r00, __m128i r10, __m128i r01, __m128i r11)
+    {
+        return _mm_or_si128(_mm_srli_epi32(halfLerp(r00, r10, r01, r11, 0), 9),
+                            _mm_srli_epi32(halfLerp(r00, r10, r01, r11, 8), 1));
+    }
+
     __m128i r00a = _mm_set_epi32(loadPixel(oa3    ), loadPixel(oa2    ), loadPixel(oa1    ), loadPixel(oa0    ));
     __m128i r10a = _mm_set_epi32(loadPixel(oa3  +4), loadPixel(oa2  +4), loadPixel(oa1  +4), loadPixel(oa0  +4));
     __m128i r01a = _mm_set_epi32(loadPixel(oa3+p  ), loadPixel(oa2+p  ), loadPixel(oa1+p  ), loadPixel(oa0+p  ));
     __m128i r11a = _mm_set_epi32(loadPixel(oa3+p+4), loadPixel(oa2+p+4), loadPixel(oa1+p+4), loadPixel(oa0+p+4));
-
-
-    const __m128i lerp0 =
-        _mm_srli_epi32(
-            _mm_or_si128(
-                _mm_and_si128(
-                    _mm_add_epi32(
-                        _mm_add_epi32(
-                            MM_MULI_N(_mm_and_si128(r00a, mask1), invxinvy),
-                            MM_MULI_N(_mm_and_si128(r10a, mask1), xinvy)
-                        ),
-                        _mm_add_epi32(
-                            MM_MULI_N(_mm_and_si128(r01a, mask1), invxy),
-                            MM_MULI_N(_mm_and_si128(r11a, mask1), xy)
-                        )
-                    ),
-                    fe1
-                ),
-                _mm_and_si128(
-                    _mm_add_epi32(
-                        _mm_add_epi32(
-                            MM_MULI_N(_mm_and_si128(r00a, mask2), invxinvy),
-                            MM_MULI_N(_mm_and_si128(r10a, mask2), xinvy)
-                        ),
-                        _mm_add_epi32(
-                            MM_MULI_N(_mm_and_si128(r01a, mask2), invxy),
-                            MM_MULI_N(_mm_and_si128(r11a, mask2), xy)
-                        )
-                    ),
-                    fe2
-                )
-            ),
-            9
-        );
 
     const int ob0 = osb.array[0];
     const int ob1 = osb.array[1];
@@ -176,40 +156,17 @@ __m128i bilinear_filter32(const(ubyte*) inPixels,
     __m128i r10b = _mm_set_epi32(loadPixel(ob3-4  ), loadPixel(ob2-4  ), loadPixel(ob1-4  ), loadPixel(ob0-4  ));
     __m128i r00b = _mm_set_epi32(loadPixel(ob3    ), loadPixel(ob2    ), loadPixel(ob1    ), loadPixel(ob0    ));
 
-    return _mm_add_epi32(
-                lerp0,
-                _mm_srli_epi32(
-                    _mm_or_si128(
-                        _mm_and_si128(
-                            _mm_add_epi32(
-                                _mm_add_epi32(
-                                    MM_MULI_N(_mm_and_si128(r00b, mask1),invxinvy),
-                                    MM_MULI_N(_mm_and_si128(r10b, mask1),xinvy)
-                                ),
-                                _mm_add_epi32(
-                                    MM_MULI_N(_mm_and_si128(r01b, mask1),invxy),
-                                    MM_MULI_N(_mm_and_si128(r11b, mask1),xy)
-                                )
-                            ),
-                            fe1
-                        ),
-                        _mm_and_si128(
-                            _mm_add_epi32(
-                                _mm_add_epi32(
-                                    MM_MULI_N(_mm_and_si128(r00b, mask2),invxinvy),
-                                    MM_MULI_N(_mm_and_si128(r10b, mask2),xinvy)
-                                ),
-                                _mm_add_epi32(
-                                    MM_MULI_N(_mm_and_si128(r01b, mask2),invxy),
-                                    MM_MULI_N(_mm_and_si128(r11b, mask2),xy)
-                                )
-                            ),
-                            fe2
-                        )
-                    ),
-                    9
-                )
-            );
+    return _mm_add_epi32(lerp(r00a, r10a, r01a, r11a), lerp(r00b, r10b, r01b, r11b));
+}
+
+// Premultiplied pixels composited over mid-grey, for luma only,
+// so that edges against transparent pixels are seen.
+// Doesn't overflow, since premultiplied colour <= alpha.
+__m128i overGrey(__m128i px, int mask)
+{
+    __m128i g = _mm_srli_epi32(_mm_andnot_si128(px, _mm_set1_epi32(0xFF000000)), 25); // (255-a)/2
+    g = _mm_or_si128(_mm_or_si128(g, _mm_slli_epi32(g, 8)), _mm_slli_epi32(g, 16));
+    return _mm_and_si128(_mm_add_epi32(px, g), _mm_set1_epi32(mask));
 }
 
 import core.stdc.stdio;
@@ -226,14 +183,13 @@ void fxaa_32bit(
     const int outputPitchBytes, // output pitch, in pixels (pitch must be multiple of 4)
     const int height, // height in pixels
 
-    ubyte* inPixels,  // input image (only RGBA8 supported)
-    ubyte* outPixels, // output image (only RGBA8 supported)
+    ubyte* inPixels,  // input image (only premultiplied RGBA8 supported)
+    ubyte* outPixels, // output image (premultiplied RGBA8)
     ubyte* mask       // mask, temporary buffer
 
 ) {
     const __m128i t161616     = _mm_set1_epi32(16);
-    const __m128i fefefe    = _mm_set1_epi32(0xFEFEFE);
-    const __m128i fcfcfc    = _mm_set1_epi32(0xFCFCFC);
+    const __m128i h7f       = _mm_set1_epi32(0x7F7F7F7F);
     const __m128i w0        = _mm_set_epi32(0xFFFFFFFF,0xFFFFFFFF,0xFFFFFFFF,0);
     const __m128  pspanmax  = _mm_set1_ps( SW_FXAA_SPAN_MAX);
     const __m128  nspanmax  = _mm_set1_ps(-SW_FXAA_SPAN_MAX);
@@ -296,28 +252,32 @@ void fxaa_32bit(
 
                 // NW = texture2D(First_Texture, TexCoord1 + (vec2(-1.0, -1.0) * PixelSize)).xyz
                 // NE = texture2D(First_Texture, TexCoord1 + (vec2(+1.0, -1.0) * PixelSize)).xyz
-                __m128i NW = _mm_and_si128(_mm_loadu_si32(inPixels + offsm1_bytes), fcfcfc);
-                __m128i rN = _mm_and_si128(_mm_loadu_si128(cast(__m128i*)(inPixels+offsm1_bytes+4)), fcfcfc);
-                __m128i NE = _mm_and_si128(_mm_loadu_si32(inPixels+offsm1_bytes + 20), fcfcfc);
+                __m128i NW = _mm_loadu_si32(inPixels + offsm1_bytes);
+                __m128i rN = _mm_loadu_si128(cast(__m128i*)(inPixels+offsm1_bytes+4));
+                __m128i NE = _mm_loadu_si32(inPixels+offsm1_bytes + 20);
                 __m128i rNW = _mm_or_si128(NW,_mm_and_si128(_mm_shuffle_epi32!(_MM_SHUFFLE(2,1,0,0))(rN), w0));
                 __m128i rNE = _mm_shuffle_epi32!(_MM_SHUFFLE(0,3,2,1))(_mm_or_si128(NE,_mm_and_si128(rN, w0)));
 
 
                 // SW = texture2D(First_Texture, TexCoord1 + (vec2(-1.0, +1.0) * PixelSize)).xyz
                 // SE = texture2D(First_Texture, TexCoord1 + (vec2(+1.0, +1.0) * PixelSize)).xyz
-                __m128i SW = _mm_and_si128(_mm_loadu_si32(inPixels+offsp1_bytes), fcfcfc);
-                __m128i rS = _mm_and_si128(_mm_loadu_si128(cast(__m128i*)(inPixels+offsp1_bytes+4)), fcfcfc);
-                __m128i SE = _mm_and_si128(_mm_loadu_si32(inPixels+offsp1_bytes+20), fcfcfc);
+                __m128i SW = _mm_loadu_si32(inPixels+offsp1_bytes);
+                __m128i rS = _mm_loadu_si128(cast(__m128i*)(inPixels+offsp1_bytes+4));
+                __m128i SE = _mm_loadu_si32(inPixels+offsp1_bytes+20);
                 __m128i rSW = _mm_or_si128(SW,_mm_and_si128(_mm_shuffle_epi32!(_MM_SHUFFLE(2,1,0,0))(rS), w0));
                 __m128i rSE = _mm_shuffle_epi32!(_MM_SHUFFLE(0,3,2,1))(_mm_or_si128(SE,_mm_and_si128(rS, w0)));
 
                 // M  = texture2D(First_Texture, TexCoord1).xyz
-                __m128i W = _mm_and_si128(_mm_loadu_si32(inPixels+offs_bytes), fcfcfc);
-                __m128i rM = _mm_and_si128(_mm_loadu_si128(cast(__m128i*)(inPixels+offs_bytes+4)), fcfcfc);
-                __m128i E = _mm_and_si128(_mm_loadu_si32(inPixels+offs_bytes+20), fcfcfc);
+                __m128i W = _mm_loadu_si32(inPixels+offs_bytes);
+                __m128i rM = _mm_loadu_si128(cast(__m128i*)(inPixels+offs_bytes+4));
+                __m128i E = _mm_loadu_si32(inPixels+offs_bytes+20);
                 __m128i rW = _mm_or_si128(W,_mm_and_si128(_mm_shuffle_epi32!(_MM_SHUFFLE(2,1,0,0))(rM), w0));
                 __m128i rE = _mm_shuffle_epi32!(_MM_SHUFFLE(0,3,2,1))(_mm_or_si128(E,_mm_and_si128(rM, w0)));
-                
+
+                rNW = overGrey(rNW, 0xFCFCFC); rN = overGrey(rN, 0xFCFCFC); rNE = overGrey(rNE, 0xFCFCFC);
+                rW  = overGrey(rW,  0xFCFCFC); rM = overGrey(rM, 0xFCFCFC); rE  = overGrey(rE,  0xFCFCFC);
+                rSW = overGrey(rSW, 0xFCFCFC); rS = overGrey(rS, 0xFCFCFC); rSE = overGrey(rSE, 0xFCFCFC);
+
                 __m128i rMrN   = _mm_add_epi32(rM,rN);
                 __m128i rMrS   = _mm_add_epi32(rM,rS);
 
@@ -374,15 +334,11 @@ void fxaa_32bit(
                 __m128i viry = _mm_srai_epi32(diry, 2);
                 __m128i rB = bilinear_filter32(inPixels, pitch_bytes, dirx, diry, inputPitchBytes);
                 __m128i rA = bilinear_filter32(inPixels, pitch_bytes, virx, viry, inputPitchBytes);
-                rB         = _mm_srli_epi32(
-                                _mm_add_epi32(
-                                    _mm_and_si128(rA, fefefe),
-                                    _mm_and_si128(rB, fefefe)
-                                ),
-                                1
-                            );
-                
-                __m128i lB = LUMA(rA, 0xFFu, 2, 0xFF00u, 9, 0x00FE0000u, 19);
+                // average, halving first so that alpha doesn't overflow
+                rB         = _mm_add_epi32(_mm_and_si128(_mm_srli_epi32(rA, 1), h7f),
+                                           _mm_and_si128(_mm_srli_epi32(rB, 1), h7f));
+
+                __m128i lB = LUMA(overGrey(rA, 0xFFFFFFFF),0xFFu, 2, 0xFF00u, 9, 0x00FE0000u, 19);
                 __m128i mL =  _mm_or_si128(
                                             _mm_and_si128(
                                                 _mm_and_si128(
@@ -401,13 +357,10 @@ void fxaa_32bit(
                                         );
                 __m128i result = _mm_or_si128(_mm_and_si128(mL, rA), _mm_andnot_si128(mL, rB)); 
 
-                // Force alpha to be 255
-                byte16 b16 = cast(byte16) result;
-                b16.ptr[3] = cast(byte)255;
-                b16.ptr[7] = cast(byte)255;
-                b16.ptr[11] = cast(byte)255;
-                b16.ptr[15] = cast(byte)255;
-                result = cast(__m128i)b16;
+                // Lerps drop the LSB, so alpha is at most 254: turn 254 into 255,
+                // so that opaque stays opaque.
+                __m128i a254 = _mm_srli_epi32(_mm_add_epi32(_mm_srli_epi32(result, 24), _mm_set1_epi32(2)), 8);
+                result = _mm_add_epi32(result, _mm_slli_epi32(a254, 24));
 
                 _mm_storeu_si128(cast(__m128i*)(outPixels + offsn_bytes), result);                
                 mask[offsmask_bytes] = 1;

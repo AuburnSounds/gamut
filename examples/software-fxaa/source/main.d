@@ -75,6 +75,7 @@ int main(string[] args)
         image.convertTo8Bit();
         image.convertToRGB();
         image.addAlphaChannel();
+        image.convertTo(PixelType.rgbap8); // FXAA works premultiplied
 
         // TODO: above operations should preserve layout...
         image.setLayout(LAYOUT_TRAILING_3 | LAYOUT_BORDER_1 | LAYOUT_SCANLINE_ALIGNED_4);
@@ -90,7 +91,7 @@ int main(string[] args)
         int H = image.height;
 
         Image outimg;
-        outimg.create(image.width, image.height, PixelType.rgba8, LAYOUT_TRAILING_3 | LAYOUT_BORDER_1 | LAYOUT_SCANLINE_ALIGNED_4);
+        outimg.create(image.width, image.height, PixelType.rgbap8, LAYOUT_TRAILING_3 | LAYOUT_BORDER_1 | LAYOUT_SCANLINE_ALIGNED_4);
 
         ubyte* mask = cast(ubyte*) malloc( (W * H + 3) / 4 );
         mask[0 .. (W * H + 3) / 4] = 0; // so that everything updated
@@ -107,7 +108,7 @@ int main(string[] args)
                 cast(ubyte*) image.scanptr(0),
                 cast(ubyte*) outimg.scanptr(0),
                 mask);
-
+        outimg.convertTo(PixelType.rgba8);
 
         bool r = outimg.saveToFile(output);
         if (!r)
