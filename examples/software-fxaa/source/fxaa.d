@@ -275,23 +275,12 @@ void fxaa_32bit(
         __m128i pitch_bytes = _mm_add_epi32(_mm_set_epi32(12,8,4,0),
                                             _mm_set1_epi32(y*inputPitchBytes + xstart*4));
 
-        // borders
-        for(int x = 0; x < xstart; ++x)
-        {
-            ubyte* src = inPixels + y * inputPitchBytes + xstart * 4;
-            ubyte* dst = outPixels + y * outputPitchBytes + x * 4;
-            dst[0..4] = src[0..4];
-        }
-
-        if (xend > 0)
-        {
-            for(int x = xend; x < width; ++x)
-            {
-                ubyte* src = inPixels + y * inputPitchBytes + (xend-1) * 4;
-                ubyte* dst = outPixels + y * outputPitchBytes + x * 4;
-                dst[0..4] = src[0..4];
-            }
-        }
+        // left and right borders: copy unprocessed, like top and bottom
+        ubyte* srcRow = inPixels + y * inputPitchBytes;
+        ubyte* dstRow = outPixels + y * outputPitchBytes;
+        memcpy(dstRow, srcRow, xstart * 4);
+        if (xend < width)
+            memcpy(dstRow + xend * 4, srcRow + xend * 4, (width - xend) * 4);
         
         for(int x = xstart; x < xend; x              += 4, 
                                       offsm1_bytes   += 16, 
