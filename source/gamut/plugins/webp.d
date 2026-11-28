@@ -86,17 +86,17 @@ void loadWEBP(ref Image image, IOStream *io, IOHandle handle, int page, int flag
     int chans;
     if (requestedComp == -1) // auto
     {
-        // fallback
-        format = twp_FORMAT_RGBA; // TODO: parse beginning to see if alpha channel is needed
+        format = twp_FORMAT_RGBA;
         chans = 4;
+
         if (len >= 30)
         {
-            // Parse format from stream, to avoid decoding to rgba8 when rgb8 could have sufficed.
+            // Is there an alpha channel in input?
             int w, h, lossless, alpha;
             int res = twp_get_info_from_memory(buf, 30, &w, &h, &lossless, &alpha);
             if (res == 1)
             {
-                format = alpha ? twp_FORMAT_RGBA : twp_FORMAT_RGBA;
+                format = alpha ? twp_FORMAT_RGBA : twp_FORMAT_RGB;
                 chans = alpha ? 4 : 3;
             }
         }       
@@ -130,7 +130,7 @@ void loadWEBP(ref Image image, IOStream *io, IOHandle handle, int page, int flag
     image._pitch     = chans * width;
     image._pixelAspectRatio = GAMUT_UNKNOWN_ASPECT_RATIO;
     image._resolutionY      = GAMUT_UNKNOWN_RESOLUTION;
-    image._layoutConstraints = 0; // no particular constraint followed in QOI decoder.
+    image._layoutConstraints = 0; // no particular constraint followed in WebP decoder.
     image._layerCount = 1;
     image._layerOffset = 0;
 
@@ -148,7 +148,7 @@ bool detectWEBP(IOStream *io, IOHandle handle) @trusted
         bool match = false;
 
         // Get first 30 bytes
-        ubyte[30] start;
+        ubyte[30] start = void;
         if (30 == io.read(start.ptr, 1, 30, handle))
         {
             int w, h, lossless, alpha;
