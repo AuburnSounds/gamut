@@ -8,8 +8,8 @@ import std.string;
 import std.algorithm;
 import gamut;
 import core.stdc.stdlib: free;
-version(qoixStats) import gamut.codecs.qoi10b;
-version(qoixStats) import gamut.codecs.qoiplane10;
+import gamut.codecs.qoi10b;
+import gamut.codecs.qoiplane10;
 
 void usage()
 {
@@ -44,9 +44,9 @@ int main(string[] args)
         if (image.isError)
             throw new Exception(to!string(image.errorMessage));
 
-        // Always test the 10-bit plane codec: convert to greyscale (l16/la16).
-        image.convertToGreyscale(); // -> l or la (preserves alpha if present)
-        image.convertTo16Bit();     // -> l16 or la16
+        // Test RGB or RGBA 8-bit codec
+        image.convertToRGB();
+        image.convertTo8Bit();
         image.setLayout(LAYOUT_GAPLESS | LAYOUT_VERT_STRAIGHT);
 
         int width = image.width;
@@ -60,8 +60,6 @@ int main(string[] args)
         ImageFormat codec = ImageFormat.QOIX;
 
         // Encode in a particular codec
-        version(qoixStats) qoi10b_clear_stats();
-        version(qoixStats) qoiplane10_clear_stats();
         ubyte[] encoded;
         double encode_ms = measure( { encoded = image.saveToMemory(codec); } );
         scope(exit) freeEncodedImage(encoded);
@@ -82,22 +80,6 @@ int main(string[] args)
 
         writefln("    orig dec          decode      decode mpps   encode mpps      bit-per-pixel        size        reduction");
         writefln("  %8.2f ms      %8.2f ms       %8.2f      %8.2f           %8.5f     %9.1f kb  %9.4f", orig_decode_ms, decode_ms, decode_mpps, encode_mpps, bit_per_pixel, size_kb, size_vs_original);
-
-        version(qoixStats)
-        {
-            long total_ops = qoiplane10_run + qoiplane10_adiff + qoiplane10_diff1 + qoiplane10_diff2
-                + qoiplane10_diff3 + qoiplane10_diff4 + qoiplane10_la;
-            writefln("  Opcodes (total=%d):", total_ops);
-            writefln("    run=%d  adiff=%d qoiplane10_la=%d",
-                     qoiplane10_run, qoiplane10_adiff, qoiplane10_la);
-            writefln("    diff1=%d  diff2=%d  diff3=%d  diff4=%d",
-                     qoiplane10_diff1, qoiplane10_diff2, qoiplane10_diff3, qoiplane10_diff4);
-            double pct(long n) { return total_ops > 0 ? 100.0 * n / total_ops : 0.0; }
-            writefln("    %%run=%.1f%%  %%diff1=%.1f%%  %%diff2=%.1f%%  %%diff3=%.1f%% %%diff4=%.1f%%",
-                     pct(qoiplane10_run), pct(qoiplane10_diff1), pct(qoiplane10_diff2), pct(qoiplane10_diff3),  pct(qoiplane10_diff4));
-        }
-        
-
 
         N += 1;
 
