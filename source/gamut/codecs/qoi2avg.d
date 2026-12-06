@@ -860,35 +860,19 @@ private:
     }
 */
 
+// Idea from CactusDuper, replaced slower former predictor
 static RGBA locoIntraPredictionSIMD(RGBA a, RGBA b, RGBA c)
 {
-    // load RGBA8 pixels
-    __m128i A = _mm_loadu_si32(&a); 
+    __m128i A = _mm_loadu_si32(&a);
     __m128i B = _mm_loadu_si32(&b);
     __m128i C = _mm_loadu_si32(&c);
 
-    // extend to 16-bits
-    __m128i Z = _mm_setzero_si128();
-    A = _mm_unpacklo_epi8(A, Z);
-    B = _mm_unpacklo_epi8(B, Z);
-    C = _mm_unpacklo_epi8(C, Z);
+    __m128i minAB = _mm_min_epu8(A, B);
+    __m128i maxAB = _mm_max_epu8(A, B);
 
-    // Max predictor (A + B - C)
-    __m128i P = _mm_sub_epi16(_mm_add_epi16(A, B), C);
-    __m128i maxAB = _mm_max_epi16(A, B);
-    __m128i minAB = _mm_min_epi16(A, B);
-
-    // 1111 where we should use max(A, B)
-    __m128i maxMask = _mm_cmple_epi16(C, minAB);
-
-    // 1111 where we should use min(A, B)
-    __m128i minMask = _mm_cmpge_epi16(C, maxAB);
-
-    P = (P & (~minMask)) | (minAB & minMask);
-    P = (P & (~maxMask)) | (maxAB & maxMask);
-
-    // Get back to u8
-    P = _mm_packus_epi16(P, Z);
+    __m128i P = _mm_subs_epu8(maxAB, C);
+    P = _mm_adds_epu8(minAB, P);
+    P = _mm_min_epu8(maxAB, P);
 
     RGBA r;
     _mm_storeu_si32(&r, P);
