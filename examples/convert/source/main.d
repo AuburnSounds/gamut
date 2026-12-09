@@ -259,6 +259,9 @@ int[string] buildEncodeFlags()
         "ENCODE_SQZ_QUALITY_BPP3_5":  0x70 << 5, 
         "ENCODE_SQZ_QUALITY_BPP3_75": 0x78 << 5, 
         "ENCODE_SQZ_QUALITY_MAX":     0xff << 5,
+
+        "ENCODE_QOIX_DEFAULT":                0,
+        "ENCODE_QOIX_NO_LZ4":         (1 << 13),
     ];
     return flags;
 }

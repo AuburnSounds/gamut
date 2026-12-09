@@ -227,8 +227,13 @@ bool saveQOIX(ref const(Image) image, IOStream *io, IOHandle handle, int page, i
         
     int qoilen;
 
+    // Is LZ4 allowed in this encode?
+    bool allowLZ4 = true;
+    if (flags & ENCODE_QOIX_NO_LZ4) allowLZ4 = false;
+
+
     // Note: this can, or not, encode to LZ4 the payload.
-    ubyte* encoded = cast(ubyte*) qoix_lz4_encode(image._data, &desc, &qoilen);
+    ubyte* encoded = cast(ubyte*) qoix_lz4_encode(image._data, allowLZ4, &desc, &qoilen);
 
     if (encoded == null)
         return false;
@@ -248,7 +253,7 @@ bool saveQOIX(ref const(Image) image, IOStream *io, IOHandle handle, int page, i
 ///   LZ4 encoded opcodes
 /// Note: desc.compression is ignored. This function chooses the compression.
 version(encodeQOIX)
-ubyte* qoix_lz4_encode(const(ubyte)* data, const(qoi_desc)* desc, int *out_len) @trusted
+ubyte* qoix_lz4_encode(const(ubyte)* data, bool allowLZ4, const(qoi_desc)* desc, int *out_len) @trusted
 {
     // Encode to QOIX
     int qoilen;
@@ -299,24 +304,30 @@ ubyte* qoix_lz4_encode(const(ubyte)* data, const(qoi_desc)* desc, int *out_len) 
 
     int originalDataSize = cast(int) qoixData.length;
 
-
     // Encode QOI in LZ4, except the header. Is it smaller?
-    int maxsize = LZ4_compressBound(datalen);
-    ubyte* lz4Data = cast(ubyte*) malloc(QOIX_HEADER_SIZE + 4 + maxsize);
-    lz4Data[0..QOIX_HEADER_SIZE] = qoix[0..QOIX_HEADER_SIZE];
-    int p = QOIX_HEADER_SIZE;
-    qoi_write_32(lz4Data, &p, datalen);
-    int lz4Size = LZ4_compress(cast(const(char)*)&qoixData[0], 
-                               cast(char*)&lz4Data[QOIX_HEADER_SIZE + 4], 
-                               datalen);
-    if (lz4Size < 0)
+    bool useCompressed = false;
+    ubyte* lz4Data = null;
+    int lz4Size = 0;
+    if (allowLZ4)
     {
-        free(qoix);
-        return null; // compression attempt failed, this is an error
+        int maxsize = LZ4_compressBound(datalen);
+        lz4Data = cast(ubyte*) malloc(QOIX_HEADER_SIZE + 4 + maxsize);
+        lz4Data[0..QOIX_HEADER_SIZE] = qoix[0..QOIX_HEADER_SIZE];
+        int p = QOIX_HEADER_SIZE;
+        qoi_write_32(lz4Data, &p, datalen);
+        lz4Size = LZ4_compress(cast(const(char)*)&qoixData[0],
+                               cast(char*)&lz4Data[QOIX_HEADER_SIZE + 4],
+                               datalen);
+        if (lz4Size < 0)
+        {
+            free(qoix);
+            return null; // compression attempt failed, this is an error
+        }
+
+        // Only use LZ4 compression in the end if it was actually smaller.
+        useCompressed = lz4Size + 4 < originalDataSize;
     }
 
-    // Only use LZ4 compression in the end if it was actually smaller.
-    bool useCompressed = lz4Size + 4 < originalDataSize;
     if (useCompressed)
     {
         free(qoix); // free original uncompressed QOIX

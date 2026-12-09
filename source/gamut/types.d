@@ -202,9 +202,9 @@ enum LoadFlags LOAD_NO_PREMUL       = 0x200_0000;
 
 // Encode flags Bits
 //  ______________________________________________________________
-// | Bits 0 to 3 | Bit 4      | Bit 5 to 12        | Bit 13 to    |
+// | Bits 0 to 3 | Bit 4      | Bit 5 to 12        | Bit 13 to 16 |
 // |-------------+------------+--------------------|--------------|
-// | zlib level  | PNG filter | SQZ bits-per-pixel |              |
+// | zlib level  | PNG filter | SQZ bits-per-pixel | QOIX options |
 // |             |            | special values:    |              |
 // |             |            |  0 means "auto"    |              |
 // |             |            | Fixed point number |              |
@@ -264,6 +264,9 @@ enum int ENCODE_SQZ_QUALITY_DEFAULT = 0,         // Not 0 bpp, it defaults to 2.
          ENCODE_SQZ_QUALITY_BPP3_75 = 0x78 << 5, // Budget = 3.75 bpp
          ENCODE_SQZ_QUALITY_MAX     = 0xff << 5; // Considering this is ~8 bpp this should be lossless
 
+/// SQZ Encode: Ability to disable LZ4 post-process.
+enum int ENCODE_QOIX_DEFAULT        = 0,         // Use either LZ4 or raw
+         ENCODE_QOIX_NO_LZ4         = (1 << 13); // Do not try to encode in LZ4.
 
 /// Layout constraints flags (bits 0 to 15).
 /// All of those introduce "gap pixels" after the scanline, in order to follow the various constraints.
