@@ -2,10 +2,19 @@
 QOIX support.
 This is "living standard" format living in Gamut that tries to improve upon QOI.
 
-Copyright: Copyright Guillaume Piolat 2022
+Copyright: Copyright Guillaume Piolat 2022-2026
 License:   $(LINK2 http://www.boost.org/LICENSE_1_0.txt, Boost License 1.0)
 */
 module gamut.plugins.qoix;
+
+
+// IMPORTANT: QOIX uses 4 possible codecs internally:
+//
+//   - QOI2AVG     (qoi2avg.d)    for RGB8 and RGBA8
+//   - QOI-Plane   (qoiplane.d)   for L8/LA8
+//   - QOI-10b     (qoi10b.d)     for 10-bit (lossy) 1 to 4 channel, 1 and 2 channels superseded with QOI-Plane10
+//   - QOI-Plane10 (qoiplane10.d) for 10-bit (lossy) L16/LA16
+//
 
 nothrow @nogc @safe:
 
@@ -55,10 +64,6 @@ ImageFormatPlugin makeQOIXPlugin()
     return p;
 }
 
-// IMPORTANT: QOIX uses 3 possible codecs internally
-//   - QOI2AVG in qoi2avg.d for RGB8 and RGBA8
-//   - QOI-Plane for L8/LA8
-//   - QOI-10b for 16-bit (lossy)
 
 version(decodeQOIX)
 void loadQOIX(ref Image image, IOStream *io, IOHandle handle, int page, int flags, void *data) @trusted
@@ -267,12 +272,12 @@ ubyte* qoix_lz4_encode(const(ubyte)* data, bool allowLZ4, const(qoi_desc)* desc,
     // Choose a codec based upon input data.
     // 10-bit with 1 or 2 channels if QOI-Plane10.
     // 10-bit with 3 or 4 channels is QOI-10b.
-    // 8-bit with 1 or 2 channels is QOI-Plane.
-    // 8-bit with 3 or 4 channels is QOI2AVG.
+    // 8-bit  with 1 or 2 channels is QOI-Plane.
+    // 8-bit  with 3 or 4 channels is QOI2AVG.
     // All these sub-codecs have the same header format, and can be LZ4-encoded further.
     if (desc.bitdepth == 10)
     {
-        if (ENABLE_QOIPLANE10_ENCODE && (desc.channels == 1 || desc.channels == 2)) // A/B: false=qoi10b, true=qoiplane10
+        if (ENABLE_QOIPLANE10_ENCODE && (desc.channels == 1 || desc.channels == 2))
         {
             // 10-bit greyscale / greyscale+alpha: dedicated plane codec.
             qoix = qoiplane10_encode(data, desc, &qoilen);
